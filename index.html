@@ -1,0 +1,661 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Desphem Scanner</title>
+<meta name="description" content="Desphem Scanner: scans Deriv markets for BOS / CHoCH with displacement and fair value gaps on H4, D1 and W1.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#0a0f1a;--panel:#111827;--panel2:#162032;--line:#223049;--ink:#e6ebf2;--mute:#8b98ad;--acc:#2dd4bf;--acc2:#0ea5a0;--bull:#22c55e;--bear:#ef4444;--gold:#f5c542;--violet:#c4a5ff}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 Inter,system-ui,-apple-system,Segoe UI,Roboto,sans-serif;overflow-x:clip}
+button,select,input{font:inherit;color:inherit}
+a{color:var(--acc)}
+.wrap{max-width:1240px;margin:0 auto;padding:16px}
+.scroll{overflow-x:auto}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+header{display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:6px 0 14px}
+.logo{width:46px;height:46px;border-radius:12px;background:linear-gradient(135deg,var(--acc),#1e6fd9);display:grid;place-items:center;font-weight:800;font-size:22px;color:#06131a;flex:none}
+h1{font-size:clamp(24px,4vw,34px);line-height:1.05;margin:0;font-weight:800;letter-spacing:-.02em}
+.sub{color:var(--mute);font-size:13.5px;margin-top:3px}
+.pill{margin-left:auto;font-size:12.5px;padding:6px 11px;border-radius:999px;border:1px solid var(--line);color:var(--mute);white-space:nowrap}
+.pill.ok{color:var(--bull);border-color:#1d5b37}.pill.bad{color:var(--bear);border-color:#6b2121}
+</style>
+<div class="wrap">
+<header>
+  <div class="logo">D</div>
+  <div>
+    <h1>Desphem Scanner</h1>
+    <div class="sub">Deriv markets · H4, D1 &amp; W1 · BOS / CHoCH with displacement + FVG · closed candles only</div>
+  </div>
+  <div class="pill" id="conn">Not connected</div>
+</header>
+
+<style>
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px 12px}
+label.f{display:flex;flex-direction:column;gap:4px;font-size:12.5px;color:var(--mute)}
+select,input[type=text],input[type=number]{background:var(--panel2);border:1px solid var(--line);border-radius:9px;padding:9px 10px;min-height:42px;font-size:16px}
+select:focus,input:focus,button:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{display:inline-flex;align-items:center;gap:6px;background:var(--panel2);border:1px solid var(--line);border-radius:999px;padding:7px 12px;font-size:13.5px;cursor:pointer;min-height:38px;color:var(--ink)}
+.chip input{accent-color:var(--acc);width:16px;height:16px;margin:0}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:12px}
+.btn{border:0;border-radius:10px;padding:11px 18px;font-weight:700;cursor:pointer;min-height:44px}
+.btn.go{background:var(--acc);color:#04211d}.btn.go:disabled{opacity:.5;cursor:default}
+.btn.ghost{background:var(--panel2);border:1px solid var(--line);color:var(--ink)}
+.note{font-size:12.5px;color:var(--mute)}
+.bar{height:6px;background:var(--panel2);border-radius:9px;overflow:hidden;margin-top:12px}
+.bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--acc),#1e6fd9);transition:width .2s}
+.status{font-size:13px;color:var(--mute);margin-top:8px}
+.sect{font-size:12.5px;color:var(--mute);margin:12px 0 6px}
+</style>
+<section class="card" aria-label="Scan settings">
+  <div class="grid">
+    <label class="f">Freshness (closed candles since break)
+      <select id="fresh"><option value="3">Last 3 candles</option><option value="5">Last 5 candles</option><option value="10" selected>Last 10 candles</option><option value="20">Last 20 candles</option><option value="50">Last 50 candles</option></select></label>
+    <label class="f">Swing strength (bars on each side)
+      <select id="swing"><option value="1" selected>1 · sensitive</option><option value="2">2 · balanced</option><option value="3">3 · strict</option><option value="5">5 · major swings</option></select></label>
+    <label class="f">FVG condition
+      <select id="fvgc"><option value="untouched" selected>Untouched</option><option value="unfilled">Not fully filled</option><option value="any">Any FVG</option></select></label>
+    <label class="f">Structure type
+      <select id="stype"><option value="all" selected>All structure breaks</option><option value="BOS">BOS only</option><option value="CHoCH">CHoCH only</option></select></label>
+    <label class="f">Displacement filter
+      <select id="disp"><option value="0">Off</option><option value="1">Normal (1.0× median body)</option><option value="1.25" selected>Strong (1.25× median body)</option><option value="1.5">Very strong (1.5× median body)</option><option value="2">Extreme (2.0× median body)</option></select></label>
+    <label class="f">Same-market filter
+      <select id="same"><option value="off" selected>Off · each timeframe on its own</option><option value="agree">2+ timeframes agree on direction</option></select></label>
+  </div>
+  <div class="sect">Timeframes</div>
+  <div class="chips" id="tfs">
+    <label class="chip"><input type="checkbox" value="H4" checked> H4</label>
+    <label class="chip"><input type="checkbox" value="D1" checked> D1</label>
+    <label class="chip"><input type="checkbox" value="W1" checked> W1</label>
+  </div>
+  <div class="sect">Markets <span class="note" id="mktnote">· loads after connecting</span></div>
+  <div class="chips" id="mkts"></div>
+  <div class="row">
+    <button class="btn go" id="scan">Scan all markets</button>
+    <button class="btn ghost" id="stop" disabled>Stop</button>
+    <label class="chip"><input type="checkbox" id="auto"> Auto-rescan after each H4 close</label>
+    <label class="chip"><input type="checkbox" id="notify"> Alert me on new setups</label>
+  </div>
+  <details style="margin-top:10px"><summary class="note" style="cursor:pointer">Advanced</summary>
+    <div class="grid" style="margin-top:10px">
+      <label class="f">Trade on Deriv link (your partner link if you have one)
+        <input type="text" id="tradeurl" value="https://app.deriv.com/"></label>
+      <label class="f">Connection
+        <select id="endpoint"><option value="auto" selected>Automatic</option><option value="new">New public API</option><option value="legacy">Legacy API (app_id)</option></select></label>
+      <label class="f">Legacy app_id
+        <input type="text" id="appid" value="1089" inputmode="numeric"></label>
+    </div>
+  </details>
+  <div class="bar"><i id="prog"></i></div>
+  <div class="status" id="status">Settings apply on the next scan.</div>
+</section>
+
+<style>
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:14px 0}
+.tile{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px 14px}
+.tile b{display:block;font-size:28px;line-height:1.1;font-weight:800}
+.tile span{font-size:12.5px;color:var(--mute)}
+.tile.h b{color:var(--acc)}
+</style>
+<section class="tiles" aria-label="Scan summary">
+  <div class="tile"><span>Markets found</span><b id="tMk">–</b></div>
+  <div class="tile"><span>Timeframes scanned</span><b id="tTf">–</b></div>
+  <div class="tile h"><span>H4 setups</span><b id="tH4">–</b></div>
+  <div class="tile h"><span>D1 setups</span><b id="tD1">–</b></div>
+  <div class="tile h"><span>W1 setups</span><b id="tW1">–</b></div>
+</section>
+
+<style>
+.rhead{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:10px}
+.rhead h2{font-size:18px;margin:0 auto 0 0}
+.rhead select,.rhead input{min-height:40px;padding:7px 10px}
+table{width:100%;border-collapse:collapse;font-size:13.5px}
+th{text-align:left;color:var(--mute);font-weight:600;font-size:12px;padding:8px;border-bottom:1px solid var(--line);white-space:nowrap}
+td{padding:10px 8px;border-bottom:1px solid #1a2438;vertical-align:top}
+tbody tr{cursor:pointer}tbody tr:hover{background:#142033}
+.num{font-variant-numeric:tabular-nums;white-space:nowrap}
+.bull{color:var(--bull);font-weight:600}.bear{color:var(--bear);font-weight:600}
+.tag{display:inline-block;font-size:12px;padding:2px 8px;border-radius:6px;background:var(--panel2);border:1px solid var(--line)}
+.tag.choch{border-color:#5b4a1d;color:var(--gold)}
+.with{color:var(--bull)}.against{color:#f59e0b}
+.act{display:flex;gap:6px;flex-wrap:nowrap}
+.act a,.act button{font-size:12.5px;padding:6px 10px;border-radius:8px;background:var(--panel2);border:1px solid var(--line);color:var(--ink);text-decoration:none;cursor:pointer;min-height:34px;white-space:nowrap}
+.empty{padding:28px;text-align:center;color:var(--mute)}
+@media(max-width:700px){table{font-size:13.5px}.stack thead{display:none}.stack tr{display:grid;padding:10px 4px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8.5em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:8em;margin-inline-start:-8.5em;color:var(--mute);font-size:12px;font-weight:400;white-space:normal}.stack td:empty{display:none}.stack td.inst{padding-inline-start:0;font-size:15.5px;font-weight:700}.stack td.inst::before{display:none}}
+</style>
+<section class="card" aria-label="Qualified setups">
+  <div class="rhead">
+    <h2>Qualified setups</h2>
+    <select id="fTf" aria-label="Timeframe filter"><option value="all">All timeframes</option><option>H4</option><option>D1</option><option>W1</option></select>
+    <select id="fDir" aria-label="Direction filter"><option value="all">Both directions</option><option value="1">Bullish</option><option value="-1">Bearish</option></select>
+    <select id="fMk" aria-label="Market filter"><option value="all">All markets</option></select>
+    <input type="text" id="fQ" placeholder="Search market" aria-label="Search market">
+  </div>
+  <table class="stack" id="tbl">
+    <thead><tr><th>Instrument</th><th>TF</th><th>Direction</th><th>Structure</th><th>Break close (local)</th><th>Age</th><th>Broken level</th><th>FVG zones (largest first)</th><th>Gap</th><th>Disp.</th><th>HTF trend</th><th></th></tr></thead>
+    <tbody id="rows"><tr><td colspan="12" class="empty">Press “Scan all markets” to start.</td></tr></tbody>
+  </table>
+  <div class="note" style="margin-top:8px">Age 1 = the most recently closed candle. Tap a row to see the chart.</div>
+</section>
+
+<style>
+details.card{margin-top:14px}
+details.card summary{cursor:pointer;font-weight:600}
+details.card p,details.card li{color:var(--mute);font-size:13.5px}
+.diag{font-size:13px;color:var(--mute);margin-top:8px}
+footer{color:var(--mute);font-size:12px;padding:20px 0 30px;text-align:center}
+</style>
+<details class="card"><summary>Scan coverage and diagnostics</summary><div class="diag" id="diag">No scan yet.</div></details>
+<details class="card"><summary>Detection rules and assumptions</summary>
+<ul>
+<li><b>Swings:</b> a swing high is a candle whose high is above the highs of N candles on each side (N = swing strength). Swing lows likewise. A swing only counts once the N candles after it have closed.</li>
+<li><b>BOS:</b> a candle <i>closes</i> beyond the last unbroken swing in the direction of the current structure (trend continuation).</li>
+<li><b>CHoCH:</b> the first close beyond a swing <i>against</i> the current structure (possible reversal).</li>
+<li><b>Displacement leg:</b> the run of same-coloured candles that contains the breaking candle. Its largest body must be at least the chosen multiple of the median body of the last 100 candles.</li>
+<li><b>FVG:</b> inside the displacement leg, a 3-candle gap. Bullish when candle 1's high is below candle 3's low; bearish when candle 1's low is above candle 3's high.</li>
+<li><b>Gap status:</b> Untouched (price has not returned into the gap), Touched (partly filled) or Filled (price traded through it).</li>
+<li><b>W1</b> candles are built from Deriv's daily candles, Monday 00:00 UTC to Monday.</li>
+<li><b>HTF trend:</b> the structure direction on the next timeframe up (H4 → D1, D1 → W1, W1 → W1).</li>
+<li>Only closed candles are used; the forming candle is ignored. One setup per market per timeframe: the most recent one that passes every filter.</li>
+</ul></details>
+<footer>Desphem Scanner · market data from Deriv's public API · for analysis, not financial advice</footer>
+</div>
+
+<style>
+.modal{position:fixed;inset:0;background:rgba(3,7,14,.78);display:none;align-items:center;justify-content:center;padding:12px;z-index:9}
+.modal.on{display:flex}
+.mbox{background:var(--panel);border:1px solid var(--line);border-radius:16px;width:min(1000px,100%);max-height:96vh;overflow:auto;padding:14px}
+.mtop{display:flex;align-items:flex-start;gap:10px}
+.mtop h3{margin:0;font-size:19px}
+.mtop .x{margin-left:auto;background:var(--panel2);border:1px solid var(--line);border-radius:10px;width:44px;height:44px;cursor:pointer;font-size:18px}
+#cv{width:100%;height:min(62vh,460px);display:block;margin-top:10px;border-radius:10px;background:#0b1220}
+.facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin-top:10px}
+.facts div{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:8px 10px;font-size:13px}
+.facts span{display:block;color:var(--mute);font-size:11.5px}
+.mact{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.mact a{text-decoration:none;display:inline-flex;align-items:center}
+</style>
+<div class="modal" id="modal" role="dialog" aria-modal="true" aria-labelledby="mTitle">
+  <div class="mbox">
+    <div class="mtop"><div><h3 id="mTitle">Chart</h3><div class="note" id="mSub"></div></div><button class="x" id="mClose" aria-label="Close chart">✕</button></div>
+    <canvas id="cv"></canvas>
+    <div class="facts" id="mFacts"></div>
+    <div class="mact"><a class="btn go" id="mTrade" href="https://app.deriv.com/" target="_blank" rel="noopener">Trade on Deriv</a></div>
+  </div>
+</div>
+
+<script>
+{
+/* ---------- helpers ---------- */
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const store = {
+  get(k, d){ try{ const v = localStorage.getItem('desphem.'+k); return v===null ? d : JSON.parse(v); }catch(e){ return d; } },
+  set(k, v){ try{ localStorage.setItem('desphem.'+k, JSON.stringify(v)); }catch(e){} }
+};
+const H4 = 14400, D1 = 86400, W1 = 604800;
+const SEC = {H4, D1, W1};
+const HTF = {H4:'D1', D1:'W1', W1:'W1'};
+const median = a => { if(!a.length) return 0; const s=[...a].sort((x,y)=>x-y), m=s.length>>1; return s.length%2 ? s[m] : (s[m-1]+s[m])/2; };
+const fmtTime = t => new Date(t*1000).toLocaleString(undefined,{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
+const fmtP = (p, pip) => { const d = pip>0 ? Math.max(0, Math.round(-Math.log10(pip))) : 4; return Number(p).toLocaleString(undefined,{minimumFractionDigits:d,maximumFractionDigits:d}); };
+const prettyMarket = m => ({synthetic_index:'Synthetics', forex:'Forex', commodities:'Commodities', indices:'Stock indices', cryptocurrency:'Crypto', stocks:'Stocks', basket_index:'Baskets'})[m] || String(m).replace(/_/g,' ').replace(/^./, c=>c.toUpperCase());
+
+/* ---------- Deriv connection ---------- */
+const ENDPOINTS = {
+  new: () => 'wss://api.derivws.com/trading/v1/options/ws/public',
+  legacy: () => 'wss://ws.derivws.com/websockets/v3?app_id=' + encodeURIComponent(($('appid').value||'1089').trim())
+};
+let ws = null, wsKind = '', reqId = 1;
+const pending = new Map();
+
+function setConn(text, cls){ const p=$('conn'); p.textContent=text; p.className='pill'+(cls?' '+cls:''); }
+
+function openSocket(kind){
+  return new Promise((resolve, reject) => {
+    let s; try{ s = new WebSocket(ENDPOINTS[kind]()); }catch(e){ reject(e); return; }
+    const to = setTimeout(() => { try{s.close();}catch(e){} reject(new Error('timeout')); }, 9000);
+    s.onopen = () => { clearTimeout(to); resolve(s); };
+    s.onerror = () => { clearTimeout(to); reject(new Error('socket error')); };
+  });
+}
+
+async function connect(){
+  if(ws && ws.readyState === 1) return;
+  const mode = $('endpoint').value;
+  const order = mode === 'auto' ? ['new','legacy'] : [mode];
+  let last;
+  for(const k of order){
+    try{
+      setConn('Connecting…');
+      ws = await openSocket(k); wsKind = k;
+      ws.onmessage = onMsg;
+      ws.onclose = () => { setConn('Disconnected','bad'); for(const [,p] of pending){ p.reject(new Error('connection closed')); } pending.clear(); };
+      setConn(k==='new' ? 'Connected · Deriv API' : 'Connected · Deriv legacy API','ok');
+      return;
+    }catch(e){ last = e; }
+  }
+  setConn('Connection failed','bad');
+  throw new Error('Could not connect to Deriv (' + (last && last.message) + ')');
+}
+
+function onMsg(ev){
+  let m; try{ m = JSON.parse(ev.data); }catch(e){ return; }
+  const p = pending.get(m.req_id);
+  if(!p) return;
+  pending.delete(m.req_id); clearTimeout(p.to);
+  if(m.error) p.reject(new Error(m.error.message || m.error.code || 'API error'));
+  else p.resolve(m);
+}
+
+function send(req, ms = 25000){
+  return new Promise((resolve, reject) => {
+    if(!ws || ws.readyState !== 1){ reject(new Error('not connected')); return; }
+    const id = reqId++;
+    const to = setTimeout(() => { pending.delete(id); reject(new Error('timeout')); }, ms);
+    pending.set(id, {resolve, reject, to});
+    ws.send(JSON.stringify({...req, req_id:id}));
+  });
+}
+
+/* keep the socket alive while the page is open */
+setInterval(() => { if(ws && ws.readyState===1) send({ping:1}, 10000).catch(()=>{}); }, 30000);
+
+/* ---------- markets ---------- */
+let symbols = [];         // [{sym,name,market,pip}]
+async function loadSymbols(){
+  await connect();
+  const r = await send({active_symbols:'brief'});
+  const list = r.active_symbols || [];
+  symbols = list.map(s => ({
+    sym: s.underlying_symbol || s.symbol,
+    name: s.underlying_symbol_name || s.display_name || s.underlying_symbol || s.symbol,
+    market: s.market || 'other',
+    pip: Number(s.pip_size || s.pip || 0.0001)
+  })).filter(s => s.sym);
+  const seen = new Set(); symbols = symbols.filter(s => !seen.has(s.sym) && seen.add(s.sym));
+  renderMarkets();
+}
+
+function renderMarkets(){
+  const counts = {};
+  symbols.forEach(s => counts[s.market] = (counts[s.market]||0)+1);
+  const saved = store.get('markets', null);
+  const keys = Object.keys(counts).sort((a,b) => (a==='synthetic_index'?-1:b==='synthetic_index'?1:counts[b]-counts[a]));
+  $('mkts').innerHTML = keys.map(k => `<label class="chip"><input type="checkbox" value="${esc(k)}" ${(!saved || saved.includes(k)) ? 'checked':''}> ${esc(prettyMarket(k))} <span class="note">${counts[k]}</span></label>`).join('');
+  $('mktnote').textContent = '· ' + symbols.length + ' markets available';
+  $('fMk').innerHTML = '<option value="all">All markets</option>' + keys.map(k => `<option value="${esc(k)}">${esc(prettyMarket(k))}</option>`).join('');
+}
+
+/* ---------- candles ---------- */
+async function getCandles(sym, gran, count){
+  const r = await send({ticks_history:sym, style:'candles', granularity:gran, count, end:'latest', adjust_start_time:1});
+  const now = Date.now()/1000;
+  return (r.candles||[]).map(c => ({t:+c.epoch, o:+c.open, h:+c.high, l:+c.low, c:+c.close}))
+    .filter(c => isFinite(c.o) && isFinite(c.c) && c.t + gran <= now + 1)   // closed candles only
+    .sort((a,b) => a.t-b.t);
+}
+
+function toWeekly(daily){
+  const now = Date.now()/1000, out = [];
+  for(const d of daily){
+    const day = Math.floor(d.t/86400);
+    const wk = (Math.floor((day + 3)/7)*7 - 3) * 86400; // Monday 00:00 UTC
+    const last = out[out.length-1];
+    if(last && last.t === wk){ last.h=Math.max(last.h,d.h); last.l=Math.min(last.l,d.l); last.c=d.c; }
+    else out.push({t:wk,o:d.o,h:d.h,l:d.l,c:d.c});
+  }
+  return out.filter(w => w.t + W1 <= now + 1);
+}
+
+/* ---------- detection engine ---------- */
+function analyse(c, o){
+  const n = c.length, k = o.swing;
+  const res = {trend:0, pivH:[], pivL:[], events:[], setup:null};
+  if(n < 2*k + 5) return res;
+  const isH = new Array(n).fill(false), isL = new Array(n).fill(false);
+  for(let i=k;i<n-k;i++){
+    let h=true, l=true;
+    for(let j=1;j<=k;j++){
+      if(!(c[i].h > c[i-j].h && c[i].h >= c[i+j].h)) h=false;
+      if(!(c[i].l < c[i-j].l && c[i].l <= c[i+j].l)) l=false;
+    }
+    isH[i]=h; isL[i]=l;
+  }
+  // label swings HH/LH/HL/LL
+  let pH=null, pL=null;
+  for(let i=0;i<n;i++){
+    if(isH[i]){ res.pivH.push({i, p:c[i].h, tag: pH===null?'SH':(c[i].h>pH?'HH':'LH')}); pH=c[i].h; }
+    if(isL[i]){ res.pivL.push({i, p:c[i].l, tag: pL===null?'SL':(c[i].l>pL?'HL':'LL')}); pL=c[i].l; }
+  }
+  // walk structure: swings are usable once confirmed (k bars later)
+  let trend=0, lastH=null, lastL=null;
+  for(let b=0;b<n;b++){
+    const ci = b-k;
+    if(ci>=0){ if(isH[ci]) lastH={i:ci,p:c[ci].h,used:false}; if(isL[ci]) lastL={i:ci,p:c[ci].l,used:false}; }
+    if(lastH && !lastH.used && b>lastH.i && c[b].c > lastH.p){
+      res.events.push({b, dir:1, type: trend===-1?'CHoCH':'BOS', lvl:lastH.p, sw:lastH.i});
+      lastH.used=true; trend=1;
+    }
+    if(lastL && !lastL.used && b>lastL.i && c[b].c < lastL.p){
+      res.events.push({b, dir:-1, type: trend===1?'CHoCH':'BOS', lvl:lastL.p, sw:lastL.i});
+      lastL.used=true; trend=-1;
+    }
+  }
+  res.trend = trend;
+  // qualify most recent event
+  const bodies = c.map(x => Math.abs(x.c-x.o));
+  for(let e=res.events.length-1; e>=0; e--){
+    const ev = res.events[e];
+    const age = n - ev.b;
+    if(age > o.fresh) break;
+    if(o.stype !== 'all' && ev.type !== o.stype) continue;
+    const same = x => ev.dir===1 ? x.c > x.o : x.c < x.o;
+    let s = ev.b, en = ev.b;
+    if(same(c[ev.b])){
+      while(s>0 && ev.b-s < 12 && same(c[s-1])) s--;
+      while(en<n-1 && en-ev.b < 6 && same(c[en+1])) en++;
+    } else {
+      // break candle closed opposite colour (rare): use the candles just before it
+      s = Math.max(0, ev.b-3);
+    }
+    const med = median(bodies.slice(Math.max(0, ev.b-100), ev.b)) || 1e-12;
+    let maxBody = 0; for(let i=s;i<=en;i++) maxBody = Math.max(maxBody, bodies[i]);
+    const disp = maxBody / med;
+    if(o.disp > 0 && disp < o.disp) continue;
+    const fvgs = [];
+    for(let i=Math.max(s,1); i<=Math.min(en, n-2); i++){
+      const a = c[i-1], z = c[i+1];
+      let lo, hi;
+      if(ev.dir===1 && a.h < z.l){ lo=a.h; hi=z.l; }
+      else if(ev.dir===-1 && a.l > z.h){ lo=z.h; hi=a.l; }
+      else continue;
+      let st = 'Untouched';
+      for(let j=i+2;j<n;j++){
+        if(ev.dir===1){ if(c[j].l <= lo){ st='Filled'; break; } if(c[j].l < hi) st='Touched'; }
+        else { if(c[j].h >= hi){ st='Filled'; break; } if(c[j].h > lo) st='Touched'; }
+      }
+      fvgs.push({i, lo, hi, st});
+    }
+    const keep = fvgs.filter(f => o.fvgc==='any' || (o.fvgc==='untouched' ? f.st==='Untouched' : f.st!=='Filled'));
+    if(!keep.length) continue;
+    keep.sort((x,y) => (y.hi-y.lo)-(x.hi-x.lo));
+    res.setup = {...ev, age, disp, fvgs:keep, allFvgs:fvgs, legS:s, legE:en, closeT: c[ev.b].t};
+    break;
+  }
+  return res;
+}
+
+/* ---------- scanning ---------- */
+let running = false, stopFlag = false, results = [], lastKeys = null, lastData = new Map();
+
+function readOpts(){
+  return {
+    fresh: +$('fresh').value, swing: +$('swing').value, fvgc: $('fvgc').value,
+    stype: $('stype').value, disp: +$('disp').value, same: $('same').value,
+    tfs: [...document.querySelectorAll('#tfs input:checked')].map(x=>x.value),
+    markets: [...document.querySelectorAll('#mkts input:checked')].map(x=>x.value)
+  };
+}
+function saveSettings(){
+  ['fresh','swing','fvgc','stype','disp','same','tradeurl','endpoint','appid'].forEach(id => store.set(id, $(id).value));
+  store.set('tfs', [...document.querySelectorAll('#tfs input:checked')].map(x=>x.value));
+  if($('mkts').children.length) store.set('markets', [...document.querySelectorAll('#mkts input:checked')].map(x=>x.value));
+  store.set('auto', $('auto').checked); store.set('notify', $('notify').checked);
+}
+function loadSettings(){
+  ['fresh','swing','fvgc','stype','disp','same','tradeurl','endpoint','appid'].forEach(id => { const v = store.get(id, null); if(v!==null) $(id).value = v; });
+  const t = store.get('tfs', null); if(t) document.querySelectorAll('#tfs input').forEach(x => x.checked = t.includes(x.value));
+  $('auto').checked = !!store.get('auto', false); $('notify').checked = !!store.get('notify', false);
+}
+
+async function scan(){
+  if(running) return;
+  saveSettings();
+  running = true; stopFlag = false;
+  $('scan').disabled = true; $('stop').disabled = false;
+  const diag = {ok:0, failed:[], tfs:0};
+  try{
+    if(!symbols.length){ $('status').textContent = 'Loading markets…'; await loadSymbols(); }
+    else await connect();
+    const o = readOpts();
+    if(!o.tfs.length) throw new Error('Pick at least one timeframe.');
+    const list = symbols.filter(s => o.markets.includes(s.market));
+    if(!list.length) throw new Error('Pick at least one market group.');
+    const needH4 = o.tfs.includes('H4'), needD1 = o.tfs.some(t => t!=='H4') || needH4; // D1 also gives HTF trend for H4
+    const jobs = list.length, out = [];
+    let done = 0;
+    $('tMk').textContent = list.length; $('tTf').textContent = '0 / ' + jobs*o.tfs.length;
+    const work = async s => {
+      try{
+        const data = {};
+        if(needH4) data.H4 = await getCandles(s.sym, H4, 600);
+        if(needD1){ data.D1 = await getCandles(s.sym, D1, 1200); data.W1 = toWeekly(data.D1); }
+        const an = {};
+        for(const tf of ['H4','D1','W1']) if(data[tf]) an[tf] = analyse(data[tf], o);
+        for(const tf of o.tfs){
+          diag.tfs++;
+          const a = an[tf]; if(!a || !a.setup) continue;
+          const h = an[HTF[tf]];
+          out.push({s, tf, a, setup:a.setup, htf: h ? h.trend : 0, htfName: HTF[tf]});
+        }
+        lastData.set(s.sym, data);
+        diag.ok++;
+      }catch(e){ diag.failed.push(s.name + ' (' + e.message + ')'); }
+      done++;
+      $('prog').style.width = (100*done/jobs).toFixed(1)+'%';
+      $('tTf').textContent = diag.tfs + ' / ' + jobs*o.tfs.length;
+      $('status').textContent = 'Scanning ' + done + ' / ' + jobs + ' · ' + out.length + ' setups so far';
+    };
+    const queue = [...list];
+    const workers = Array.from({length:4}, async () => { while(queue.length && !stopFlag){ await work(queue.shift()); } });
+    await Promise.all(workers);
+    let final = out;
+    if(o.same === 'agree'){
+      final = out.filter(r => out.some(q => q !== r && q.s.sym === r.s.sym && q.setup.dir === r.setup.dir));
+    }
+    results = final;
+    renderResults();
+    const t = new Date().toLocaleTimeString();
+    $('status').textContent = (stopFlag ? 'Scan stopped · ' : 'Scan complete · ') + diag.ok + '/' + jobs + ' analysed · ' + final.length + ' setups · ' + diag.failed.length + ' failed · ' + t;
+    $('diag').innerHTML = `<p>Connection: ${esc(wsKind==='new'?'Deriv public API':'Deriv legacy API')}. Markets analysed: ${diag.ok} of ${jobs}. Timeframe checks: ${diag.tfs}.</p>` +
+      (diag.failed.length ? `<p>Failed (${diag.failed.length}):</p><ul>${diag.failed.slice(0,60).map(f=>`<li>${esc(f)}</li>`).join('')}</ul>` : '<p>No failures.</p>');
+    notifyNew(final);
+  }catch(e){
+    $('status').textContent = 'Error: ' + e.message;
+  }finally{
+    running = false; $('scan').disabled = false; $('stop').disabled = true;
+    scheduleAuto();
+  }
+}
+
+/* ---------- results table ---------- */
+function renderResults(){
+  const tf = $('fTf').value, dir = $('fDir').value, mk = $('fMk').value, q = $('fQ').value.trim().toLowerCase();
+  const cnt = {H4:0, D1:0, W1:0}; results.forEach(r => cnt[r.tf]++);
+  $('tH4').textContent = cnt.H4; $('tD1').textContent = cnt.D1; $('tW1').textContent = cnt.W1;
+  const rows = results.filter(r => (tf==='all'||r.tf===tf) && (dir==='all'||r.setup.dir===+dir) && (mk==='all'||r.s.market===mk) && (!q || r.s.name.toLowerCase().includes(q)))
+    .sort((a,b) => a.setup.age - b.setup.age || ['W1','D1','H4'].indexOf(a.tf) - ['W1','D1','H4'].indexOf(b.tf));
+  if(!rows.length){ $('rows').innerHTML = `<tr><td colspan="12" class="empty">${results.length ? 'No setups match these filters.' : 'No qualified setups found with these settings.'}</td></tr>`; return; }
+  const url = $('tradeurl').value || 'https://app.deriv.com/';
+  $('rows').innerHTML = rows.map(r => {
+    const st = r.setup, pip = r.s.pip, f = st.fvgs[0];
+    const more = st.fvgs.length > 1 ? ` <span class="note">(+${st.fvgs.length-1})</span>` : '';
+    const ht = r.htf === 0 ? '<span class="note">Unclear</span>' : (r.htf === st.dir ? `<span class="with">With ${r.htfName}</span>` : `<span class="against">Against ${r.htfName}</span>`);
+    const idx = results.indexOf(r);
+    return `<tr data-i="${idx}">
+      <td class="inst">${esc(r.s.name)}</td>
+      <td>${r.tf}</td>
+      <td class="${st.dir===1?'bull':'bear'}">${st.dir===1?'Bullish':'Bearish'}</td>
+      <td><span class="tag ${st.type==='CHoCH'?'choch':''}">${st.type}</span></td>
+      <td class="num">${esc(fmtTime(st.closeT + SEC[r.tf]))}</td>
+      <td class="num">${st.age}</td>
+      <td class="num">${esc(fmtP(st.lvl, pip))}</td>
+      <td class="num">${esc(fmtP(f.lo, pip))} – ${esc(fmtP(f.hi, pip))}${more}</td>
+      <td>${f.st}</td>
+      <td class="num">${st.disp.toFixed(1)}×</td>
+      <td>${ht}</td>
+      <td><div class="act"><button type="button" data-chart="${idx}">Chart</button><a href="${esc(url)}" target="_blank" rel="noopener">Trade</a></div></td>
+    </tr>`;
+  }).join('');
+  const heads = [...document.querySelectorAll('#tbl thead th')].map(th => th.textContent);
+  document.querySelectorAll('#rows tr').forEach(tr => [...tr.cells].forEach((td, i) => { td.dataset.l = heads[i] || ''; }));
+}
+
+/* ---------- chart ---------- */
+let current = null;
+function openChart(i){
+  const r = results[i]; if(!r) return;
+  const data = lastData.get(r.s.sym); if(!data || !data[r.tf]) return;
+  current = {r, c:data[r.tf]};
+  const st = r.setup, pip = r.s.pip;
+  $('mTitle').textContent = r.s.name + ' · ' + r.tf;
+  $('mSub').textContent = (st.dir===1?'Bullish ':'Bearish ') + st.type + ' · displacement ' + st.disp.toFixed(1) + '× median body · Deriv';
+  const last = current.c[current.c.length-1].c;
+  $('mFacts').innerHTML = [
+    ['Break candle closed', fmtTime(st.closeT + SEC[r.tf])], ['Age', st.age + (st.age===1?' candle':' candles')],
+    ['Broken level', fmtP(st.lvl,pip)], ['Largest FVG', fmtP(st.fvgs[0].lo,pip)+' – '+fmtP(st.fvgs[0].hi,pip)],
+    ['FVG status', st.fvgs[0].st], ['Last close', fmtP(last,pip)],
+    ['HTF trend ('+r.htfName+')', r.htf===0?'Unclear':(r.htf===1?'Bullish':'Bearish') + (r.htf===st.dir?' · with':' · against')]
+  ].map(([a,b]) => `<div><span>${esc(a)}</span>${esc(b)}</div>`).join('');
+  $('mTrade').href = $('tradeurl').value || 'https://app.deriv.com/';
+  $('modal').classList.add('on');
+  requestAnimationFrame(drawChart);
+}
+function closeChart(){ $('modal').classList.remove('on'); current = null; }
+
+function drawChart(){
+  if(!current) return;
+  const cv = $('cv'), dpr = window.devicePixelRatio || 1;
+  const W = cv.clientWidth, H = cv.clientHeight;
+  cv.width = W*dpr; cv.height = H*dpr;
+  const g = cv.getContext('2d'); g.setTransform(dpr,0,0,dpr,0,0);
+  const {r, c} = current, st = r.setup, pip = r.s.pip;
+  const show = Math.max(30, Math.min(75, Math.floor((W-80)/9)));
+  const from = Math.max(0, Math.min(st.sw - 8, c.length - show));
+  const seg = c.slice(from);
+  const padR = 78, padT = 30, padB = 26, cw = (W - padR - 10) / (seg.length + 4);
+  let lo = Infinity, hi = -Infinity;
+  seg.forEach(x => { lo = Math.min(lo, x.l); hi = Math.max(hi, x.h); });
+  const span = (hi-lo) || 1; lo -= span*0.1; hi += span*0.1;
+  const X = i => 10 + (i - from + 0.5) * cw;
+  const Y = p => padT + (hi - p) / (hi - lo) * (H - padT - padB);
+  g.fillStyle = '#0b1220'; g.fillRect(0,0,W,H);
+  // grid + price axis
+  g.font = '11px Inter, sans-serif'; g.textBaseline = 'middle';
+  const lpY = Y(c[c.length-1].c);
+  for(let k=0;k<=5;k++){
+    const p = lo + (hi-lo)*k/5, y = Y(p);
+    if(Math.abs(y - lpY) < 14){ g.strokeStyle = '#1a2438'; g.beginPath(); g.moveTo(0,y); g.lineTo(W-padR,y); g.stroke(); continue; }
+    g.strokeStyle = '#1a2438'; g.lineWidth = 1; g.beginPath(); g.moveTo(0,y); g.lineTo(W-padR,y); g.stroke();
+    g.fillStyle = '#7d8aa0'; g.fillText(fmtP(p,pip), W-padR+6, y);
+  }
+  // time labels
+  g.textBaseline = 'alphabetic'; g.fillStyle = '#7d8aa0';
+  const stepT = Math.ceil(seg.length/5);
+  for(let i=from;i<c.length;i+=stepT){ const d = new Date(c[i].t*1000); g.fillText(d.toLocaleDateString(undefined,{day:'numeric',month:'short'}), X(i)-14, H-8); }
+  const col = st.dir===1 ? '#22c55e' : '#ef4444';
+  // FVG boxes
+  st.allFvgs.forEach((f, n) => {
+    const kept = st.fvgs.includes(f);
+    g.fillStyle = st.dir===1 ? 'rgba(34,197,94,'+(kept?.16:.07)+')' : 'rgba(239,68,68,'+(kept?.16:.07)+')';
+    const x0 = X(f.i-1) - cw/2, x1 = W - padR, y0 = Y(f.hi), y1 = Y(f.lo);
+    g.fillRect(x0, y0, x1-x0, y1-y0);
+    g.setLineDash([4,3]); g.strokeStyle = col; g.globalAlpha = kept?0.8:0.35; g.strokeRect(x0, y0, x1-x0, y1-y0); g.setLineDash([]); g.globalAlpha = 1;
+    if(f === st.fvgs[0] && y1 - y0 > 14){ g.fillStyle = col; g.font = '700 11px Inter, sans-serif'; g.textAlign = 'right'; g.fillText('FVG', x1 - 5, y0 + 13); g.textAlign = 'left'; }
+  });
+  // broken level
+  const yl = Y(st.lvl);
+  g.strokeStyle = '#f5c542'; g.lineWidth = 1.5; g.beginPath(); g.moveTo(X(st.sw), yl); g.lineTo(X(st.b)+cw*1.5, yl); g.stroke();
+  g.fillStyle = '#f5c542'; g.font = '700 11.5px Inter, sans-serif';
+  g.fillText(st.type + ' ' + fmtP(st.lvl,pip), X(st.sw) + 4, st.dir===1 ? yl - 6 : yl + 14);
+  // candles
+  for(let i=from;i<c.length;i++){
+    const x = c[i], up = x.c >= x.o, cc = up ? '#26a69a' : '#ef5350';
+    const xc = X(i), bw = Math.max(1, cw*0.66);
+    g.strokeStyle = cc; g.lineWidth = 1; g.beginPath(); g.moveTo(xc, Y(x.h)); g.lineTo(xc, Y(x.l)); g.stroke();
+    g.fillStyle = cc; const yt = Y(Math.max(x.o,x.c)), yb = Y(Math.min(x.o,x.c));
+    g.fillRect(xc - bw/2, yt, bw, Math.max(1, yb-yt));
+    if(i === st.b){ g.strokeStyle = '#f5c542'; g.lineWidth = 1.5; g.strokeRect(xc - bw/2 - 2, Y(x.h) - 2, bw + 4, Y(x.l) - Y(x.h) + 4); }
+  }
+  // swing points
+  g.font = '700 10px Inter, sans-serif'; g.textAlign = 'center';
+  const a = r.a, off = (H - padT - padB) * 0.035;
+  a.pivH.filter(p => p.i >= from).forEach(p => { g.fillStyle = '#c4a5ff'; g.fillText('▼', X(p.i), Y(p.p) - off*0.6); g.fillText(p.tag, X(p.i), Y(p.p) - off*1.5); });
+  a.pivL.filter(p => p.i >= from).forEach(p => { g.fillStyle = '#c4a5ff'; g.fillText('▲', X(p.i), Y(p.p) + off*1.1); g.fillText(p.tag, X(p.i), Y(p.p) + off*2.0); });
+  g.textAlign = 'left';
+  // last price
+  const lp = c[c.length-1].c, yp = Y(lp);
+  g.setLineDash([2,3]); g.strokeStyle = '#8ab4f8'; g.beginPath(); g.moveTo(0, yp); g.lineTo(W-padR, yp); g.stroke(); g.setLineDash([]);
+  g.fillStyle = '#8ab4f8'; g.fillRect(W-padR+2, yp-9, padR-4, 18);
+  g.fillStyle = '#0b1220'; g.font = '700 11px Inter, sans-serif'; g.textBaseline = 'middle'; g.fillText(fmtP(lp,pip), W-padR+6, yp);
+  g.textBaseline = 'alphabetic';
+  g.fillStyle = '#4e5d75'; g.font = '11px Inter, sans-serif'; g.fillText(W < 600 ? 'DESPHEM · ▼▲ swings · yellow box = break candle' : 'DESPHEM · ▼▲ swing points · yellow box = break candle', 12, 16);
+}
+const ro = new ResizeObserver(() => { if(current) drawChart(); }); ro.observe($('cv'));
+
+/* ---------- auto rescan + alerts ---------- */
+let autoTimer = null;
+function scheduleAuto(){
+  clearTimeout(autoTimer);
+  if(!$('auto').checked) return;
+  const now = Date.now()/1000, next = (Math.floor(now/H4)+1)*H4 + 90;
+  autoTimer = setTimeout(() => scan(), (next-now)*1000);
+  const s = $('status').textContent.replace(/ · next auto-scan.*$/, '');
+  $('status').textContent = s + ' · next auto-scan ' + new Date(next*1000).toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'});
+}
+function beep(){
+  try{ const a = new (window.AudioContext||window.webkitAudioContext)(), o = a.createOscillator(), v = a.createGain();
+    o.frequency.value = 880; v.gain.value = 0.08; o.connect(v); v.connect(a.destination); o.start(); o.stop(a.currentTime + 0.25); }catch(e){}
+}
+function notifyNew(list){
+  const keys = new Set(list.map(r => r.s.sym+'|'+r.tf+'|'+r.setup.closeT));
+  if(lastKeys && $('notify').checked){
+    const fresh = list.filter(r => !lastKeys.has(r.s.sym+'|'+r.tf+'|'+r.setup.closeT));
+    if(fresh.length){
+      beep();
+      const body = fresh.slice(0,4).map(r => `${r.s.name} ${r.tf} ${r.setup.dir===1?'bullish':'bearish'} ${r.setup.type}`).join('\n') + (fresh.length>4?`\n+${fresh.length-4} more`:'');
+      try{ if('Notification' in window && Notification.permission==='granted') new Notification('Desphem: ' + fresh.length + ' new setup' + (fresh.length>1?'s':''), {body}); }catch(e){}
+    }
+  }
+  lastKeys = keys;
+}
+
+/* ---------- events ---------- */
+$('scan').addEventListener('click', scan);
+$('stop').addEventListener('click', () => { stopFlag = true; $('status').textContent = 'Stopping…'; });
+['fTf','fDir','fMk'].forEach(id => $(id).addEventListener('change', renderResults));
+$('fQ').addEventListener('input', renderResults);
+$('rows').addEventListener('click', e => {
+  if(e.target.closest('a')) return;
+  const b = e.target.closest('[data-chart]'), tr = e.target.closest('tr[data-i]');
+  if(b) openChart(+b.dataset.chart); else if(tr) openChart(+tr.dataset.i);
+});
+$('mClose').addEventListener('click', closeChart);
+$('modal').addEventListener('click', e => { if(e.target === $('modal')) closeChart(); });
+addEventListener('keydown', e => { if(e.key === 'Escape') closeChart(); });
+$('auto').addEventListener('change', () => { saveSettings(); scheduleAuto(); });
+$('notify').addEventListener('change', () => {
+  saveSettings();
+  if($('notify').checked && 'Notification' in window && Notification.permission === 'default'){ try{ Notification.requestPermission(); }catch(e){} }
+});
+$('mkts').addEventListener('change', saveSettings);
+$('endpoint').addEventListener('change', () => { try{ ws && ws.close(); }catch(e){} ws = null; saveSettings(); });
+
+loadSettings();
+loadSymbols().then(() => { $('status').textContent = 'Connected. Press “Scan all markets”.'; scan(); })
+  .catch(e => { $('status').textContent = 'Could not reach Deriv yet: ' + e.message + '. Press Scan to retry.'; });
+}
+</script>
+</body>
+</html>
