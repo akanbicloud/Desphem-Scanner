@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Desphem phone check</title>
+<style>
+body{margin:0;padding:16px;background:#0a0f1a;color:#e6ebf2;font:16px/1.5 sans-serif}
+h1{font-size:24px;margin:0 0 4px}
+p{color:#8b98ad;margin:0 0 14px}
+table{width:100%;border-collapse:collapse;font-size:14px}
+td{padding:8px 6px;border-bottom:1px solid #223049;vertical-align:top;word-break:break-word}
+.ok{color:#22c55e;font-weight:bold}.bad{color:#ef4444;font-weight:bold}.wait{color:#f5c542}
+</style>
+</head>
+<body>
+<h1>Desphem phone check</h1>
+<p>Take a screenshot of this page when the two Deriv rows finish (about 10 seconds) and send it.</p>
+<table id="t"><tr><td>Page loaded</td><td class="ok">Yes</td></tr></table>
+<script>
+var t = document.getElementById('t');
+function row(name, ok, text){
+  var r = t.insertRow(-1), a = r.insertCell(0), b = r.insertCell(1);
+  a.textContent = name; b.textContent = text; b.className = ok === null ? 'wait' : (ok ? 'ok' : 'bad');
+  return b;
+}
+function has(f){ try { return !!f(); } catch(e) { return false; } }
+row('Browser', true, navigator.userAgent);
+row('Screen', true, window.innerWidth + ' x ' + window.innerHeight);
+row('WebSocket', has(function(){ return window.WebSocket; }), has(function(){ return window.WebSocket; }) ? 'Yes' : 'Missing');
+row('Promise', has(function(){ return window.Promise; }), has(function(){ return window.Promise; }) ? 'Yes' : 'Missing');
+var asyncOk = false; try { new Function('return (async function(){ await 1; })')(); asyncOk = true; } catch(e) {}
+row('async / await', asyncOk, asyncOk ? 'Yes' : 'Missing (browser too old)');
+var spreadOk = false; try { new Function('var a={x:1}; return {...a, y:2}')(); spreadOk = true; } catch(e) {}
+row('Object spread', spreadOk, spreadOk ? 'Yes' : 'Missing (browser too old)');
+var arrowOk = false; try { new Function('return (() => 1)()')(); arrowOk = true; } catch(e) {}
+row('Arrow functions', arrowOk, arrowOk ? 'Yes' : 'Missing (browser too old)');
+row('CSS variables', has(function(){ return window.CSS && CSS.supports('color', 'var(--x)'); }), has(function(){ return window.CSS && CSS.supports('color', 'var(--x)'); }) ? 'Yes' : 'Missing');
+var ls = false; try { localStorage.setItem('dcheck', '1'); localStorage.removeItem('dcheck'); ls = true; } catch(e) {}
+row('Saved settings', ls, ls ? 'Yes' : 'Blocked (still OK)');
+row('Online', navigator.onLine !== false, navigator.onLine !== false ? 'Yes' : 'No internet');
+
+function testWS(name, url){
+  var cell = row(name, null, 'Testing...');
+  if(!window.WebSocket){ cell.textContent = 'No WebSocket'; cell.className = 'bad'; return; }
+  var start = Date.now(), done = false, ws;
+  function finish(ok, text){ if(done) return; done = true; cell.textContent = text; cell.className = ok ? 'ok' : 'bad'; try { ws.close(); } catch(e) {} }
+  try { ws = new WebSocket(url); } catch(e) { finish(false, 'Error: ' + e.message); return; }
+  var timer = setTimeout(function(){ finish(false, 'No answer after 12 s (network may block it)'); }, 12000);
+  ws.onopen = function(){ ws.send(JSON.stringify({ticks_history:'R_75', style:'candles', granularity:14400, count:5, end:'latest', req_id:1})); };
+  ws.onmessage = function(ev){
+    clearTimeout(timer);
+    var m = {}; try { m = JSON.parse(ev.data); } catch(e) {}
+    if(m.candles && m.candles.length) finish(true, 'Works · ' + (Date.now() - start) + ' ms');
+    else finish(false, 'Connected but: ' + ((m.error && m.error.message) || 'no candles'));
+  };
+  ws.onerror = function(){ clearTimeout(timer); finish(false, 'Could not connect'); };
+}
+testWS('Deriv API', 'wss://api.derivws.com/trading/v1/options/ws/public');
+testWS('Deriv legacy API', 'wss://ws.derivws.com/websockets/v3?app_id=1089');
+</script>
+</body>
+</html>
