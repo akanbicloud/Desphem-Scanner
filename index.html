@@ -241,14 +241,29 @@ function openConn(kind){
       c.pending.delete(m.req_id); clearTimeout(p.to);
       if(m.error) p.reject(new Error(m.error.message || m.error.code || 'API error')); else p.resolve(m);
     };
-    s.onclose = () => { for(const [,p] of c.pending) p.reject(new Error('connection closed')); c.pending.clear(); if(conns[kind] === c) delete conns[kind]; showConn(); };
+    s.onclose = () => { for(const [,p] of c.pending) p.reject(new Error('connection closed')); c.pending.clear(); if(conns[kind] === c) delete conns[kind]; showConn(); scheduleReconnect(); };
   });
 }
 function showConn(){
   const l = live();
-  if(!l.length) setConn('Disconnected','bad');
+  if(!l.length) setConn(reconnTimer ? 'Reconnecting…' : 'Disconnected', reconnTimer ? '' : 'bad');
   else setConn('Connected · ' + l.map(k => k==='new'?'Deriv API':'Deriv legacy API').join(' + '), 'ok');
 }
+let reconnTimer = null, reconnTries = 0;
+function scheduleReconnect(){
+  if(reconnTimer || document.hidden) return;
+  const wait = Math.min(30000, 1500 * Math.pow(2, reconnTries++));
+  setConn('Reconnecting…');
+  reconnTimer = setTimeout(() => { reconnTimer = null; connect().then(() => { reconnTries = 0; }).catch(() => scheduleReconnect()); }, wait);
+}
+function wake(){
+  if(document.hidden) return;
+  const mode = $('endpoint').value, kinds = mode === 'auto' ? ['new','legacy'] : [mode];
+  if(kinds.some(k => !(conns[k] && conns[k].ws.readyState === 1))){ clearTimeout(reconnTimer); reconnTimer = null; reconnTries = 0;
+    connect().then(() => { if(!symbols.length) return loadSymbols(); }).catch(() => scheduleReconnect()); }
+}
+document.addEventListener('visibilitychange', wake);
+addEventListener('pageshow', wake); addEventListener('focus', wake); addEventListener('online', wake);
 async function connect(){
   const mode = $('endpoint').value;
   const kinds = mode === 'auto' ? ['new','legacy'] : [mode];
@@ -329,6 +344,7 @@ function pipFrom(cs){
   return Math.pow(10, -d);
 }
 async function getCandles(s, gran, count){
+  if(!live().length) await connect();
   const order = [...s.src.filter(k => conns[k]), ...live().filter(k => !s.src.includes(k))];
   let err = new Error('not available');
   for(const k of order){
@@ -645,7 +661,8 @@ function drawChart(){
   g.textBaseline = 'alphabetic';
   g.fillStyle = '#4e5d75'; g.font = '11px Inter, sans-serif'; g.fillText(W < 600 ? 'DESPHEM · ▼▲ swings · yellow box = break candle' : 'DESPHEM · ▼▲ swing points · yellow box = break candle', 12, 16);
 }
-const ro = new ResizeObserver(() => { if(current) drawChart(); }); ro.observe($('cv'));
+if(window.ResizeObserver){ const ro = new ResizeObserver(() => { if(current) drawChart(); }); ro.observe($('cv')); }
+addEventListener('resize', () => { if(current) drawChart(); });
 
 /* ---------- auto rescan + alerts ---------- */
 let autoTimer = null;
