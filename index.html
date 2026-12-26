@@ -10,20 +10,22 @@
 <style>
 :root{color-scheme:dark;--bg:#0a0f1a;--panel:#111827;--panel2:#162032;--line:#223049;--ink:#e6ebf2;--mute:#8b98ad;--acc:#2dd4bf;--acc2:#0ea5a0;--bull:#22c55e;--bear:#ef4444;--gold:#f5c542;--violet:#c4a5ff}
 *{box-sizing:border-box;min-width:0}
-body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 Inter,system-ui,-apple-system,Segoe UI,Roboto,sans-serif;overflow-x:clip}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 Inter,system-ui,-apple-system,Segoe UI,Roboto,sans-serif;overflow-x:hidden;overflow-x:clip}
 button,select,input{font:inherit;color:inherit}
 a{color:var(--acc)}
 .wrap{max-width:1240px;margin:0 auto;padding:16px}
 .scroll{overflow-x:auto}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
+<style>.nogap .chips>*,.nogap .row>*,.nogap .act>*,.nogap .rhead>*,.nogap .mact>*{margin:0 8px 8px 0}</style>
+<script>(function(){var d=document.createElement('div');d.style.display='flex';d.style.flexDirection='column';d.style.rowGap='1px';d.appendChild(document.createElement('div'));d.appendChild(document.createElement('div'));document.documentElement.appendChild(d);if(d.scrollHeight!==1)document.documentElement.className+=' nogap';d.parentNode.removeChild(d);})();</script>
 </head>
 <body>
 
 <style>
 header{display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:6px 0 14px}
 .logo{width:46px;height:46px;border-radius:12px;background:linear-gradient(135deg,var(--acc),#1e6fd9);display:grid;place-items:center;font-weight:800;font-size:22px;color:#06131a;flex:none}
-h1{font-size:clamp(24px,4vw,34px);line-height:1.05;margin:0;font-weight:800;letter-spacing:-.02em}
+h1{font-size:28px;font-size:clamp(24px,4vw,34px);line-height:1.05;margin:0;font-weight:800;letter-spacing:-.02em}
 .sub{color:var(--mute);font-size:13.5px;margin-top:3px}
 .pill{margin-left:auto;font-size:12.5px;padding:6px 11px;border-radius:999px;border:1px solid var(--line);color:var(--mute);white-space:nowrap}
 .pill.ok{color:var(--bull);border-color:#1d5b37}.pill.bad{color:var(--bear);border-color:#6b2121}
@@ -177,13 +179,13 @@ footer{color:var(--mute);font-size:12px;padding:20px 0 30px;text-align:center}
 </div>
 
 <style>
-.modal{position:fixed;inset:0;background:rgba(3,7,14,.78);display:none;align-items:center;justify-content:center;padding:12px;z-index:9}
+.modal{position:fixed;top:0;right:0;bottom:0;left:0;background:rgba(3,7,14,.78);display:none;align-items:center;justify-content:center;padding:12px;z-index:9}
 .modal.on{display:flex}
-.mbox{background:var(--panel);border:1px solid var(--line);border-radius:16px;width:min(1000px,100%);max-height:96vh;overflow:auto;padding:14px}
+.mbox{background:var(--panel);border:1px solid var(--line);border-radius:16px;width:100%;max-width:1000px;max-height:96vh;overflow:auto;padding:14px}
 .mtop{display:flex;align-items:flex-start;gap:10px}
 .mtop h3{margin:0;font-size:19px}
 .mtop .x{margin-left:auto;background:var(--panel2);border:1px solid var(--line);border-radius:10px;width:44px;height:44px;cursor:pointer;font-size:18px}
-#cv{width:100%;height:min(62vh,460px);display:block;margin-top:10px;border-radius:10px;background:#0b1220}
+#cv{width:100%;height:62vh;max-height:460px;display:block;margin-top:10px;border-radius:10px;background:#0b1220}
 .facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin-top:10px}
 .facts div{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:8px 10px;font-size:13px}
 .facts span{display:block;color:var(--mute);font-size:11.5px}
@@ -201,6 +203,10 @@ footer{color:var(--mute);font-size:12px;padding:20px 0 30px;text-align:center}
 
 <script>
 {
+/* ---------- support for older browsers ---------- */
+if(!Promise.allSettled) Promise.allSettled = ps => Promise.all(ps.map(p => Promise.resolve(p).then(v => ({status:'fulfilled', value:v}), e => ({status:'rejected', reason:e}))));
+if(!String.prototype.padStart) String.prototype.padStart = function(n, c){ let s = String(this); while(s.length < n) s = c + s; return s; };
+window.addEventListener('error', e => { const st = document.getElementById('status'); if(st) st.textContent = 'Browser problem: ' + (e.message || 'script error') + '. Try updating Chrome.'; });
 /* ---------- helpers ---------- */
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
